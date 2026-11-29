@@ -17,6 +17,11 @@ for maintainer approval before publishing the release. This lets anyone
 confirm a downloaded binary was built from public source, with no need to
 trust the maintainer's laptop.
 
+Both downloads include the generated `README.txt`, rather than the app's
+GitHub `README.md`. The text combines the shared template with the app's
+optional `installer/usage.txt`. An app may also provide `installer/privacy.txt`
+for its privacy section; when absent, the shared default wording is used.
+
 ## How an app uses it
 
 Add `.github/workflows/release.yml` to the app repo:

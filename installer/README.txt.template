@@ -11,10 +11,7 @@ Support and reporting problems
     https://ko-fi.com/jdeprojects   (optional, always appreciated)
 
 Privacy
-  Other than the job you ask of it, this app makes one automatic network
-  call: a check to GitHub for a newer release (at startup and when you press
-  Check for updates), which sends only a version request. It collects and
-  sends no personal data, usage data, or analytics.
+{{PRIVACY}}
   Privacy policy:  https://jde-projects.com/privacy
 
 License
