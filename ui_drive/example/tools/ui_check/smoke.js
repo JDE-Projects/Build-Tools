@@ -25,6 +25,16 @@ export default async function smoke({ click, type, keys, keysFocused, press, eva
   await click("#incrementBtn");
   await waitFor("document.getElementById('count').textContent === '2'", 3000);
 
+  // press(): Enter and Space on a focused button click it, as a real key
+  // press does.
+  await evaluate("document.getElementById('incrementBtn').focus()");
+  await press("Enter");
+  await waitFor("document.getElementById('count').textContent === '3'", 3000);
+  check("press('Enter') clicks a focused button", true);
+  await press(" ");
+  await waitFor("document.getElementById('count').textContent === '4'", 3000);
+  check("press(' ') clicks a focused button", true);
+
   // type(): fill in the text box with real keyboard input.
   await type("#nameBox", "Ada");
   const nameValue = await evaluate("document.getElementById('nameBox').value");
