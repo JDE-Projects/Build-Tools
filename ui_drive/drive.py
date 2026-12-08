@@ -167,6 +167,10 @@ def validate_manifest(repo: Path, manifest: dict, scenario_name: str) -> dict:
             f"{MAX_SCENARIO_TIMEOUT_S}, got {timeout_s}"
         )
 
+    pick_file = entry_scenario.get("pick_file")
+    if pick_file is not None:
+        _reject_unsafe_relative_path(pick_file, f"scenarios.{scenario_name}.pick_file")
+
     return {
         "entry_path": entry_path,
         "mutex": mutex,
@@ -175,7 +179,22 @@ def validate_manifest(repo: Path, manifest: dict, scenario_name: str) -> dict:
         "script_path": script_path,
         "fixture_path": fixture_path,
         "timeout_s": timeout_s,
+        "pick_file": pick_file,
     }
+
+
+def resolve_run_relative(run_dir: Path, rel: str) -> Path:
+    """Returns run_dir / rel, refusing a path that resolves outside run_dir.
+    The returned path keeps run_dir's own spelling (not resolved), so it
+    still starts with the run folder path pick_file.ps1 is given even when
+    that path holds a short 8.3 name."""
+    run_dir_resolved = run_dir.resolve()
+    candidate = (run_dir_resolved / rel).resolve()
+    try:
+        candidate.relative_to(run_dir_resolved)
+    except ValueError:
+        raise SetupError(f"path resolves outside the run folder: {rel!r}") from None
+    return run_dir / rel
 
 
 # --------------------------------------------------------------------------
@@ -1211,6 +1230,24 @@ def capture_whole_window(hwnd: int, out_path: Path, run_dir: Path) -> bool:
     return True
 
 
+def pick_file_command(file_path: Path, run_dir: Path, timeout_s: int) -> list[str]:
+    """Builds the PowerShell command that answers one native file dialog."""
+    return [
+        "powershell",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(HERE / "pick_file.ps1"),
+        "-RunDir",
+        str(run_dir),
+        "-FilePath",
+        str(file_path),
+        "-TimeoutSeconds",
+        str(timeout_s),
+    ]
+
+
 def _read_tcp_table(family: int) -> list[dict]:
     # netstat can omit a real listener or report it as FIN_WAIT_1, so read Windows' TCP table directly.
     size = wintypes.DWORD()
@@ -1508,14 +1545,40 @@ def main(argv: list[str]) -> int:
                 # carries a trusted websocket URL and paths that never need to
                 # sit on disk where something else could read or race them.
                 node_log_path = run_dir / "node.log"
-                node_result = subprocess.run(
-                    ["node", str(HERE / "cdp.mjs")],
-                    input=json.dumps(job_request),
-                    capture_output=True,
-                    text=True,
-                    timeout=plan["timeout_s"] + 30,
-                    env=base_child_env(os.environ, run_dir),
-                )
+                pick_file_process = None
+                pick_file_ok = True
+                try:
+                    pick_file_rel = plan.get("pick_file")
+                    if pick_file_rel is not None:
+                        file_path = resolve_run_relative(run_dir, pick_file_rel)
+                        pick_file_log_path = run_dir / "pick_file.log"
+                        pick_file_fd = exclusive_create(pick_file_log_path)
+                        with os.fdopen(pick_file_fd, "w", encoding="utf-8") as pick_file_log:
+                            pick_file_process = subprocess.Popen(
+                                pick_file_command(file_path, run_dir, plan["timeout_s"]),
+                                stdout=pick_file_log,
+                                stderr=pick_file_log,
+                                env=base_child_env(os.environ, run_dir),
+                            )
+                    node_result = subprocess.run(
+                        ["node", str(HERE / "cdp.mjs")],
+                        input=json.dumps(job_request),
+                        capture_output=True,
+                        text=True,
+                        timeout=plan["timeout_s"] + 30,
+                        env=base_child_env(os.environ, run_dir),
+                    )
+                finally:
+                    if pick_file_process is not None:
+                        if pick_file_process.poll() is None:
+                            pick_file_process.terminate()
+                        pick_file_returncode = pick_file_process.wait()
+                        helper_output = pick_file_log_path.read_text(encoding="utf-8").strip()
+                        pick_file_ok = pick_file_returncode == 0
+                        if pick_file_ok:
+                            print(f"PASS file dialog answered: {helper_output}")
+                        else:
+                            print(f"FAIL file dialog helper: {helper_output or pick_file_returncode}")
                 write_exclusive_text(node_log_path, node_result.stdout + "\n" + node_result.stderr)
 
                 results = collect_scenario_results(results_path, node_result.returncode)
@@ -1549,7 +1612,7 @@ def main(argv: list[str]) -> int:
                 if teardown["cleanup_verified"]:
                     write_teardown_marker(run_dir)
 
-                checks_ok = bool(checks) and passed == len(checks) and not results.get("error")
+                checks_ok = bool(checks) and passed == len(checks) and not results.get("error") and pick_file_ok
                 return compute_exit_code(teardown["cleanup_verified"], checks_ok, capture_ok, teardown["ok"])
 
             except (Exception, KeyboardInterrupt) as exc:
