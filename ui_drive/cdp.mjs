@@ -131,9 +131,13 @@ class Devtools {
 
 // windowsVirtualKeyCode / code for the key names scenarios are likely to
 // need. Extend this table rather than accepting raw codes from a scenario,
-// so a scenario file stays plain and typo-safe.
+// so a scenario file stays plain and typo-safe. A key that produces a
+// character (Enter, Space) carries it as text: without it, Chromium treats
+// the key-down as a bare key press with no character, and a focused button
+// never activates.
 const KEY_TABLE = {
-  Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 },
+  Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
+  " ": { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
   Backspace: { key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 },
@@ -336,8 +340,12 @@ class Runner {
   async press(key) {
     const spec = KEY_TABLE[key];
     if (!spec) throw new Error(`press(): unknown key ${key}. Add it to KEY_TABLE in cdp.mjs.`);
-    await this.devtools.send("Input.dispatchKeyEvent", { type: "keyDown", ...spec });
-    await this.devtools.send("Input.dispatchKeyEvent", { type: "keyUp", ...spec });
+    // The character goes on the key-down only, the same shape _typeChars()
+    // sends: a real key-up carries no text.
+    const { text, ...upSpec } = spec;
+    const down = text === undefined ? spec : { ...spec, unmodifiedText: text };
+    await this.devtools.send("Input.dispatchKeyEvent", { type: "keyDown", ...down });
+    await this.devtools.send("Input.dispatchKeyEvent", { type: "keyUp", ...upSpec });
   }
 
   async evaluate(js) {
