@@ -129,16 +129,22 @@ class Devtools {
   }
 }
 
+// CDP Input.dispatchKeyEvent modifier bits (Alt/Ctrl/Meta/Shift).
+const MODIFIER_CTRL = 2;
+const MODIFIER_SHIFT = 8;
+
 // windowsVirtualKeyCode / code for the key names scenarios are likely to
 // need. Extend this table rather than accepting raw codes from a scenario,
 // so a scenario file stays plain and typo-safe. A key that produces a
 // character (Enter, Space) carries it as text: without it, Chromium treats
 // the key-down as a bare key press with no character, and a focused button
-// never activates.
+// never activates. A key held with a modifier (Shift+Tab) is its own entry,
+// named the way a person writes it, with the modifier bit set.
 const KEY_TABLE = {
   Enter: { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, text: "\r" },
   " ": { key: " ", code: "Space", windowsVirtualKeyCode: 32, text: " " },
   Tab: { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 },
+  "Shift+Tab": { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: MODIFIER_SHIFT },
   Escape: { key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 },
   Backspace: { key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 },
   ArrowUp: { key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 },
@@ -148,10 +154,6 @@ const KEY_TABLE = {
   Home: { key: "Home", code: "Home", windowsVirtualKeyCode: 36 },
   End: { key: "End", code: "End", windowsVirtualKeyCode: 35 },
 };
-
-// CDP Input.dispatchKeyEvent modifier bits (Alt/Ctrl/Meta/Shift).
-const MODIFIER_CTRL = 2;
-const MODIFIER_SHIFT = 8;
 
 // key/code/windowsVirtualKeyCode for a single printable character, used by
 // keys() and by type()'s per-character fallback for native segmented inputs.

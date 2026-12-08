@@ -35,6 +35,14 @@ export default async function smoke({ click, type, keys, keysFocused, press, eva
   await waitFor("document.getElementById('count').textContent === '4'", 3000);
   check("press(' ') clicks a focused button", true);
 
+  // press(): Tab moves focus forward, Shift+Tab moves it back.
+  await press("Tab");
+  const afterTab = await evaluate("document.activeElement.id");
+  check("press('Tab') moves focus forward", afterTab === "nameBox", `got ${afterTab}`);
+  await press("Shift+Tab");
+  const afterShiftTab = await evaluate("document.activeElement.id");
+  check("press('Shift+Tab') moves focus backward", afterShiftTab === "incrementBtn", `got ${afterShiftTab}`);
+
   // type(): fill in the text box with real keyboard input.
   await type("#nameBox", "Ada");
   const nameValue = await evaluate("document.getElementById('nameBox').value");
