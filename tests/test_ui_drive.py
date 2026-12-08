@@ -67,6 +67,107 @@ def test_good_manifest_is_accepted(tmp_path):
     assert plan["fixture_path"] is None
 
 
+def test_pick_file_defaults_to_none(tmp_path):
+    repo = make_repo(tmp_path)
+    plan = drive.validate_manifest(repo, good_manifest(), "smoke")
+    assert plan["pick_file"] is None
+
+
+def test_pick_file_valid_value_is_accepted(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["pick_file"] = "pick/sample.jpg"
+    plan = drive.validate_manifest(repo, manifest, "smoke")
+    assert plan["pick_file"] == "pick/sample.jpg"
+
+
+def test_pick_file_absolute_path_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["pick_file"] = "C:\\x\\sample.jpg"
+    with pytest.raises(drive.ManifestError, match="pick_file"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_pick_file_dotdot_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["pick_file"] = "../sample.jpg"
+    with pytest.raises(drive.ManifestError, match="pick_file"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_pick_file_non_string_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["pick_file"] = 5
+    with pytest.raises(drive.ManifestError, match="pick_file"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_pick_file_empty_string_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["pick_file"] = ""
+    with pytest.raises(drive.ManifestError, match="pick_file"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_resolve_run_relative_stays_inside(tmp_path):
+    run_dir = tmp_path / "ui-drive-0123456789abcdef0123456789abcdef"
+    run_dir.mkdir()
+    assert drive.resolve_run_relative(run_dir, "pick/sample.jpg") == run_dir / "pick" / "sample.jpg"
+
+
+def test_resolve_run_relative_refuses_escape(tmp_path):
+    run_dir = tmp_path / "ui-drive-0123456789abcdef0123456789abcdef"
+    run_dir.mkdir()
+    with pytest.raises(drive.SetupError):
+        drive.resolve_run_relative(run_dir, "../outside.jpg")
+
+
+def test_pick_file_command_carries_arguments(tmp_path):
+    run_dir = tmp_path / "ui-drive-0123456789abcdef0123456789abcdef"
+    file_path = run_dir / "pick" / "sample.jpg"
+    command = drive.pick_file_command(file_path, run_dir, 30)
+    assert command[command.index("-File") + 1] == str(REPO_ROOT / "ui_drive" / "pick_file.ps1")
+    assert command[command.index("-RunDir") + 1] == str(run_dir)
+    assert command[command.index("-FilePath") + 1] == str(file_path)
+    assert command[command.index("-TimeoutSeconds") + 1] == "30"
+
+
+def test_pick_file_helper_refuses_bad_run_dir(tmp_path):
+    run_dir = tmp_path / "not-a-ui-drive-run"
+    run_dir.mkdir()
+    file_path = run_dir / "sample.jpg"
+    file_path.write_bytes(b"unchanged")
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(REPO_ROOT / "ui_drive" / "pick_file.ps1"),
+         "-RunDir", str(run_dir), "-FilePath", str(file_path), "-TimeoutSeconds", "1"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 2
+    assert file_path.read_bytes() == b"unchanged"
+
+
+def test_pick_file_helper_times_out_cleanly(tmp_path):
+    run_dir = tmp_path / "ui-drive-0123456789abcdef0123456789abcdef"
+    run_dir.mkdir()
+    file_path = run_dir / "sample.jpg"
+    file_path.write_bytes(b"sample")
+    result = subprocess.run(
+        ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(REPO_ROOT / "ui_drive" / "pick_file.ps1"),
+         "-RunDir", str(run_dir), "-FilePath", str(file_path), "-TimeoutSeconds", "1"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 1
+    assert "no matching Open dialog within 1 s" in result.stdout
+
+
 def test_missing_required_key_is_rejected(tmp_path):
     repo = make_repo(tmp_path)
     manifest = good_manifest()

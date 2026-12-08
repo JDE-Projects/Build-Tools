@@ -162,11 +162,13 @@ Inside `scenarios`, each entry needs:
 | `script` | yes | Repo-relative path to the scenario's `.js` file |
 | `fixture` | no | Repo-relative path to a Python script that stands up test data (a throwaway server, sample files) before the app launches |
 | `timeout_s` | no | How many seconds the scenario gets to finish, from connecting to the page onward. Whole number, 10 to 1200. Default 60 |
+| `pick_file` | no | Run-folder-relative path to one file the fixture creates for a native file dialog |
 
-All paths in the manifest are repo-relative. Absolute paths, `..` segments,
-and anything that resolves outside the repo (including through a symlink)
-are rejected before anything is launched. Asking for a scenario name that
-is not in the manifest is rejected the same way.
+All manifest paths except `pick_file` are repo-relative. `pick_file` is
+relative to the run folder. Absolute paths and `..` segments are rejected
+before anything is launched. Repo-relative paths that resolve outside the
+repo, including through a symlink, are also rejected. Asking for a scenario
+name that is not in the manifest is rejected the same way.
 
 ### Fixtures
 
@@ -196,6 +198,25 @@ to itself. Both sit inside the run folder, so what the fixture writes there
 is deleted along with the rest of the run. `drive.py` passes these folders
 but cannot enforce them: a fixture that writes anywhere else leaves those
 files behind.
+
+### Native file Open dialogs
+
+For a scenario that opens one native Windows file dialog, have its fixture
+write the sample file under `UI_DRIVE_OUT_DIR`, then name that file relative
+to the run folder with `pick_file`. For example, a fixture can create
+`UI_DRIVE_OUT_DIR\pick\sample.jpg` and the manifest can use
+`"pick_file": "pick/sample.jpg"`.
+
+`drive.py` starts a PowerShell helper alongside the scenario. It waits up to
+that scenario's `timeout_s` for the first `#32770` dialog owned by a process
+whose command line names this exact run folder, puts the file's full path in
+the file name box, and presses Open. Its stdout and stderr are written to
+`pick_file.log` in the run folder. A missed dialog, or any other helper
+failure, fails the run.
+
+This supports one file per scenario run. The helper answers the first
+matching dialog and then exits. It cannot distinguish an Open dialog from a
+Save As dialog from the same app, because both have the file name box.
 
 ## Writing a scenario
 
@@ -243,8 +264,9 @@ it with any interpreter that has `pywebview` and `PySide6` installed:
 
 ## What this does not cover
 
-- Native file pickers, print dialogs, or any other OS-level window: CDP
-  only reaches the web page inside the app, not dialogs Windows itself draws
+- Print dialogs and other OS-level windows: CDP only reaches the web page
+  inside the app, not dialogs Windows itself draws. `pick_file` covers one
+  native file dialog under the limits above.
 - OS-level input (this sends input through CDP, not through the real mouse
   and keyboard driver, so it will not catch a bug that only shows up with
   real hardware input)
