@@ -40,7 +40,7 @@ Signing facts worth not re-researching:
 
 ## Build-Tools' own tests
 
-`.github/workflows/self-test.yml` runs `pytest tests` on Windows (Python 3.14.10)
+`.github/workflows/self-test.yml` runs `pytest tests` on Windows (Python 3.14.11)
 and ubuntu (Python 3.11) for every pull request and push to main, and the
 `protect-main` ruleset requires both jobs, `tests (windows)` and
 `tests (ubuntu)`, to pass. Changes to main therefore go through a pull request. Run
