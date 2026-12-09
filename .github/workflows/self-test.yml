@@ -6,7 +6,7 @@ name: Self test
 # requires both jobs to pass, by the job names below.
 #
 # Each job matches where its half of the fleet runs these scripts. Windows on
-# 3.14.10 is ci-windows.yml's and release.yml's default and covers the
+# 3.14.11 is ci-windows.yml's and release.yml's default and covers the
 # Windows-only ui_drive and license notices tests. Ubuntu on 3.11 is ci.yml's
 # and release-tarball.yml's default (the Raspberry Pi tools) and ships
 # ShellCheck, which the run_shellcheck tests need.
@@ -32,7 +32,7 @@ jobs:
         include:
           - label: windows
             os: windows-latest
-            python: '3.14.10'  # keep equal to ci-windows.yml's and release.yml's default
+            python: '3.14.11'  # keep equal to ci-windows.yml's and release.yml's default
           - label: ubuntu
             os: ubuntu-latest
             python: '3.11'     # keep equal to ci.yml's and release-tarball.yml's default
