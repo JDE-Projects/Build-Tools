@@ -10,7 +10,7 @@
 # also used directly for Ed25519 key generation in some tools.
 paramiko==5.1.0
 cryptography==50.0.0
-bcrypt==5.0.0
+bcrypt==5.1.0
 PyNaCl==1.6.2
 
 # Optional "remember password" via the OS keychain (Windows Credential Manager).
