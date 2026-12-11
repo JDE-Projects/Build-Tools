@@ -51,6 +51,14 @@ DEFAULT_SCENARIO_TIMEOUT_S = 60
 MIN_SCENARIO_TIMEOUT_S = 10
 MAX_SCENARIO_TIMEOUT_S = 1200
 
+RESERVED_APP_ENV_NAMES = frozenset({
+    "PYTHONDONTWRITEBYTECODE",
+    "TEMP",
+    "TMP",
+    "QTWEBENGINE_REMOTE_DEBUGGING",
+})
+RESERVED_APP_ENV_PREFIX = "UI_DRIVE_"
+
 
 class ManifestError(Exception):
     """A problem with ui_drive.json or how it was invoked. Always a plain,
@@ -171,6 +179,24 @@ def validate_manifest(repo: Path, manifest: dict, scenario_name: str) -> dict:
     if pick_file is not None:
         _reject_unsafe_relative_path(pick_file, f"scenarios.{scenario_name}.pick_file")
 
+    app_env = entry_scenario.get("app_env")
+    if app_env is None:
+        app_env = {}
+    if not isinstance(app_env, dict):
+        raise ManifestError(f"scenarios.{scenario_name}.app_env must be an object")
+    app_env_names = set()
+    for name, value in app_env.items():
+        what = f"scenarios.{scenario_name}.app_env.{name}"
+        if not isinstance(name, str) or not name or "=" in name or "\0" in name:
+            raise ManifestError(f"{what} has an invalid environment variable name")
+        upper_name = name.upper()
+        if upper_name in RESERVED_APP_ENV_NAMES or upper_name.startswith(RESERVED_APP_ENV_PREFIX):
+            raise ManifestError(f"{what} uses a reserved environment variable name")
+        if upper_name in app_env_names:
+            raise ManifestError(f"{what} duplicates an environment variable name")
+        app_env_names.add(upper_name)
+        _reject_unsafe_relative_path(value, what)
+
     return {
         "entry_path": entry_path,
         "mutex": mutex,
@@ -180,6 +206,7 @@ def validate_manifest(repo: Path, manifest: dict, scenario_name: str) -> dict:
         "fixture_path": fixture_path,
         "timeout_s": timeout_s,
         "pick_file": pick_file,
+        "app_env": app_env,
     }
 
 
@@ -195,6 +222,18 @@ def resolve_run_relative(run_dir: Path, rel: str) -> Path:
     except ValueError:
         raise SetupError(f"path resolves outside the run folder: {rel!r}") from None
     return run_dir / rel
+
+
+def apply_app_env(env: dict, run_dir: Path, app_env: dict) -> dict:
+    """Returns an app environment with run-folder-relative variables added."""
+    result = dict(env)
+    for name, value in app_env.items():
+        upper_name = name.upper()
+        for existing_name in list(result):
+            if existing_name.upper() == upper_name:
+                del result[existing_name]
+        result[name] = str(resolve_run_relative(run_dir, value))
+    return result
 
 
 # --------------------------------------------------------------------------
@@ -1486,6 +1525,7 @@ def main(argv: list[str]) -> int:
 
                 env = base_child_env(os.environ, run_dir)
                 env["QTWEBENGINE_REMOTE_DEBUGGING"] = str(port)
+                env = apply_app_env(env, run_dir, plan["app_env"])
 
                 stdout_log = run_dir / "app_stdout.log"
                 stderr_log = run_dir / "app_stderr.log"

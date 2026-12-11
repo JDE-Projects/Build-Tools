@@ -113,6 +113,97 @@ def test_pick_file_empty_string_is_rejected(tmp_path):
         drive.validate_manifest(repo, manifest, "smoke")
 
 
+def test_app_env_defaults_to_empty(tmp_path):
+    repo = make_repo(tmp_path)
+    plan = drive.validate_manifest(repo, good_manifest(), "smoke")
+    assert plan["app_env"] == {}
+
+
+def test_app_env_null_is_empty(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = None
+    plan = drive.validate_manifest(repo, manifest, "smoke")
+    assert plan["app_env"] == {}
+
+
+def test_app_env_valid_value_is_accepted(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {"OneDrive": "sync"}
+    plan = drive.validate_manifest(repo, manifest, "smoke")
+    assert plan["app_env"] == {"OneDrive": "sync"}
+
+
+def test_app_env_non_object_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = ["x"]
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_app_env_absolute_value_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {"OneDrive": "C:\\x"}
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_app_env_dotdot_value_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {"OneDrive": "../x"}
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_app_env_empty_value_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {"OneDrive": ""}
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_app_env_non_string_value_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {"OneDrive": 5}
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+@pytest.mark.parametrize("name", ["", "A=B", "A\x00B"])
+def test_app_env_bad_key_is_rejected(tmp_path, name):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {name: "sync"}
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["temp", "TMP", "PYTHONDONTWRITEBYTECODE", "QtWebEngine_Remote_Debugging", "ui_drive_out_dir"],
+)
+def test_app_env_reserved_name_is_rejected(tmp_path, name):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {name: "sync"}
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
+def test_app_env_case_duplicate_is_rejected(tmp_path):
+    repo = make_repo(tmp_path)
+    manifest = good_manifest()
+    manifest["scenarios"]["smoke"]["app_env"] = {"OneDrive": "a", "ONEDRIVE": "b"}
+    with pytest.raises(drive.ManifestError, match="app_env"):
+        drive.validate_manifest(repo, manifest, "smoke")
+
+
 def test_resolve_run_relative_stays_inside(tmp_path):
     run_dir = tmp_path / "ui-drive-0123456789abcdef0123456789abcdef"
     run_dir.mkdir()
@@ -556,6 +647,28 @@ def test_base_child_env_adds_expected_vars_without_mutating_base(tmp_path):
     assert "PYTHONDONTWRITEBYTECODE" not in base
 
 
+def test_apply_app_env_sets_absolute_path_without_mutating_base(tmp_path):
+    base = {"PATH": "p"}
+    app_env = {"OneDrive": "sync"}
+    result = drive.apply_app_env(base, tmp_path, app_env)
+    assert result["OneDrive"] == str(drive.resolve_run_relative(tmp_path, "sync"))
+    assert result["PATH"] == "p"
+    assert base == {"PATH": "p"}
+
+
+def test_apply_app_env_replaces_existing_case_variant(tmp_path):
+    result = drive.apply_app_env({"ONEDRIVE": "C:\\real"}, tmp_path, {"OneDrive": "sync"})
+    assert "ONEDRIVE" not in result
+    assert result["OneDrive"] == str(drive.resolve_run_relative(tmp_path, "sync"))
+
+
+def test_apply_app_env_empty_returns_copy(tmp_path):
+    base = {"PATH": "p"}
+    result = drive.apply_app_env(base, tmp_path, {})
+    assert result == base
+    assert result is not base
+
+
 # --------------------------------------------------------------------------
 # Exit code mapping
 # --------------------------------------------------------------------------
@@ -645,6 +758,7 @@ def prepare_main_teardown_test(tmp_path, monkeypatch, launch):
         "window_title": "Test Window",
         "page_url_contains": None,
         "timeout_s": 10,
+        "app_env": {},
     }
 
     monkeypatch.setattr(drive, "kernel32", kernel32)

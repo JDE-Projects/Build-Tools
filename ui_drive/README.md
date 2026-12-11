@@ -109,6 +109,12 @@ The app and its fixture both get `PYTHONDONTWRITEBYTECODE=1` and a private
 sample data, a database file, for example, next to the copied app before it
 launches; the fixture already runs before the app does.
 
+An `app_env` scenario setting adds environment variables to the app only.
+Its values are paths relative to the run folder. The names the driver sets
+itself (`PYTHONDONTWRITEBYTECODE`, `TEMP`, `TMP`,
+`QTWEBENGINE_REMOTE_DEBUGGING`, and anything starting with `UI_DRIVE_`) are
+refused, ignoring case. The fixture creates any folders the app needs.
+
 ### Cleanup
 
 `drive.py cleanup <run folder>` deletes one run folder. It never kills a
@@ -163,12 +169,14 @@ Inside `scenarios`, each entry needs:
 | `fixture` | no | Repo-relative path to a Python script that stands up test data (a throwaway server, sample files) before the app launches |
 | `timeout_s` | no | How many seconds the scenario gets to finish, from connecting to the page onward. Whole number, 10 to 1200. Default 60 |
 | `pick_file` | no | Run-folder-relative path to one file the fixture creates for a native file dialog |
+| `app_env` | no | Object mapping app-only environment variable names to run-folder-relative paths created by the fixture |
 
-All manifest paths except `pick_file` are repo-relative. `pick_file` is
-relative to the run folder. Absolute paths and `..` segments are rejected
-before anything is launched. Repo-relative paths that resolve outside the
-repo, including through a symlink, are also rejected. Asking for a scenario
-name that is not in the manifest is rejected the same way.
+All manifest paths except `pick_file` and `app_env` values are repo-relative.
+`pick_file` and `app_env` values are relative to the run folder. Absolute
+paths and `..` segments are rejected before anything is launched.
+Repo-relative paths that resolve outside the repo, including through a
+symlink, are also rejected. Asking for a scenario name that is not in the
+manifest is rejected the same way.
 
 ### Fixtures
 
