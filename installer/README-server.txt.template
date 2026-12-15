@@ -1,0 +1,23 @@
+{{APP_NAME}} {{VERSION}}
+A JDE-Projects tool.
+
+{{USAGE}}
+
+----------------------------------------------------------------
+Support and reporting problems
+  Project page:  {{REPO_URL}}
+  Bug or request? Open an issue:  {{ISSUES_URL}}
+  If this tool is useful to you, you can buy me a coffee:
+    https://ko-fi.com/jdeprojects   (optional, always appreciated)
+
+Privacy
+{{PRIVACY}}
+  Privacy policy:  https://jde-projects.com/privacy
+
+License
+  Released under the PolyForm Noncommercial License 1.0.0. Personal and any
+  noncommercial use is permitted; commercial use is not. See the LICENSE file at
+    {{REPO_URL}}/blob/{{VERSION}}/LICENSE
+  This tool bundles third-party code; see
+    {{REPO_URL}}/blob/{{VERSION}}/THIRD-PARTY-LICENSES.txt
+----------------------------------------------------------------

@@ -12,6 +12,8 @@ on:
   workflow_call:
     inputs:
       app_name:              { type: string, required: true }   # e.g. simple-network-dashboard
+      readme_txt:            { type: boolean, default: false }  # include a generated README.txt in the tarball
+      display_name:          { type: string, default: '' }      # required with readme_txt, e.g. Simple Network Dashboard
       python_version:        { type: string, default: '3.11' }  # match the deployment target (Raspberry Pi OS Bookworm ships 3.11)
       entry_script:          { type: string, default: '' }      # app's main .py (e.g. main.py) or package folder (e.g. simple_cve_tracker); enables the CI import check when set
       verify_dev_pins:       { type: boolean, default: false }  # require requirements-dev.txt to match _buildtools/templates/dev/requirements.txt
@@ -94,6 +96,20 @@ jobs:
       - name: ShellCheck
         if: ${{ inputs.shellcheck }}
         run: bash _buildtools/scripts/checks/run_shellcheck.sh "${{ inputs.shellcheck_paths }}"
+      - name: Write README.txt
+        if: ${{ inputs.readme_txt }}
+        env:
+          DISPLAY_NAME: ${{ inputs.display_name }}
+          TAG: ${{ github.ref_name }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        run: |
+          if [ -z "$DISPLAY_NAME" ]; then
+            echo "display_name is required when readme_txt is true" >&2
+            exit 1
+          fi
+          python _buildtools/scripts/release/build_readme_txt.py \
+            _buildtools/installer/README-server.txt.template . \
+            "$DISPLAY_NAME" "$TAG" "$REPO_URL" README.txt --require-app-text
       - name: Pack + hash
         id: pack
         run: |
@@ -102,7 +118,12 @@ jobs:
           tar="${name}-${ver}.tar.gz"
           # Deterministic archive of tracked files at the tag, extracted under a
           # clean prefixed folder. HEAD is the tag commit checkout landed on.
-          git archive --format=tar.gz --prefix="${name}-${ver}/" -o "$tar" HEAD
+          if [ "${{ inputs.readme_txt }}" = "true" ]; then
+            git archive --format=tar.gz --prefix="${name}-${ver}/" --add-file=README.txt -o "$tar" HEAD
+            python _buildtools/scripts/checks/verify_tarball_readme.py "$tar" "${name}-${ver}"
+          else
+            git archive --format=tar.gz --prefix="${name}-${ver}/" -o "$tar" HEAD
+          fi
           # Full sha256sum output so users can verify with: sha256sum -c "$tar.sha256"
           sha256sum "$tar" > "$tar.sha256"
           echo "tar=$tar" >> "$GITHUB_OUTPUT"
