@@ -4,9 +4,23 @@ import argparse
 from pathlib import Path
 
 
+class RequiredAppTextError(ValueError):
+    """A required app text file is missing or blank."""
+
+
 def read_utf8(path: Path) -> str:
     with path.open(encoding="utf-8", newline="") as file:
         return file.read()
+
+
+def read_required_app_text(path: Path) -> str:
+    try:
+        text = read_utf8(path)
+    except FileNotFoundError as exc:
+        raise RequiredAppTextError(f"{path} is required and is missing") from exc
+    if not text.strip():
+        raise RequiredAppTextError(f"{path} is required and is blank")
+    return text
 
 
 def indent_nonblank_lines(text: str, line_ending: str) -> str:
@@ -22,6 +36,8 @@ def build_readme(
     app_name: str,
     version: str,
     repo_url: str,
+    *,
+    require_app_text: bool = False,
 ) -> str:
     usage_path = app_root / "installer" / "usage.txt"
     privacy_path = app_root / "installer" / "privacy.txt"
@@ -29,8 +45,12 @@ def build_readme(
 
     template = read_utf8(template_path)
     line_ending = "\r\n" if "\r\n" in template else "\n"
-    usage = read_utf8(usage_path).strip() if usage_path.exists() else ""
-    privacy = read_utf8(privacy_path) if privacy_path.exists() else read_utf8(default_privacy_path)
+    if require_app_text:
+        usage = read_required_app_text(usage_path).strip()
+        privacy = read_required_app_text(privacy_path)
+    else:
+        usage = read_utf8(usage_path).strip() if usage_path.exists() else ""
+        privacy = read_utf8(privacy_path) if privacy_path.exists() else read_utf8(default_privacy_path)
 
     return (
         template
@@ -51,15 +71,24 @@ def main() -> None:
     parser.add_argument("version")
     parser.add_argument("repo_url")
     parser.add_argument("output_path", type=Path)
+    parser.add_argument(
+        "--require-app-text",
+        action="store_true",
+        help="require non-blank installer/usage.txt and installer/privacy.txt",
+    )
     args = parser.parse_args()
 
-    readme = build_readme(
-        args.template_path,
-        args.app_root,
-        args.app_name,
-        args.version,
-        args.repo_url,
-    )
+    try:
+        readme = build_readme(
+            args.template_path,
+            args.app_root,
+            args.app_name,
+            args.version,
+            args.repo_url,
+            require_app_text=args.require_app_text,
+        )
+    except RequiredAppTextError as exc:
+        parser.error(str(exc))
     line_ending = "\r\n" if "\r\n" in readme else "\n"
     with args.output_path.open("w", encoding="utf-8", newline="") as output:
         output.write(readme)

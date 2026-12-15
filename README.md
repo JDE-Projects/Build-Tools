@@ -22,6 +22,10 @@ GitHub `README.md`. The text combines the shared template with the app's
 optional `installer/usage.txt`. An app may also provide `installer/privacy.txt`
 for its privacy section; when absent, the shared default wording is used.
 
+Server apps can opt in to a generated `README.txt` in their release tarball
+with `readme_txt: true`. This requires `display_name` and non-blank
+`installer/usage.txt` and `installer/privacy.txt` files.
+
 ## How an app uses it
 
 Add `.github/workflows/release.yml` to the app repo:
@@ -86,6 +90,16 @@ with `--dist` on the built app folder: every `.dll` or `.pyd` that also exists
 in the interpreter's `DLLs` folder, plus the interpreter's `python3*.dll`, must
 be byte-identical (SHA-256) to the interpreter's copy, and the `python3*.dll`
 must be present. `ci-windows.yml` runs the notices check without `--dist`.
+
+### Server tarball README.txt inputs
+
+Server apps use `release-tarball.yml`. The required `app_name` is the slug
+used in the tarball filename and its top-level folder.
+
+| Input | Required | Default | Notes |
+|---|---|---|---|
+| `readme_txt` | no | `false` | Set to `true` to include a generated `README.txt`. Requires non-blank `installer/usage.txt` and `installer/privacy.txt` in the app repo. |
+| `display_name` | when `readme_txt` is true | `''` | Human-readable app name shown in `README.txt`, such as Simple Network Dashboard. |
 
 ## Verifying a download
 
