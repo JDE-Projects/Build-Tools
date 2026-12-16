@@ -233,7 +233,7 @@ It receives one object with these helpers:
 
 | Helper | What it does |
 |---|---|
-| `click(selector)` | Scrolls the element into view, then sends a real mouse click at its on-screen centre. Fails the check if the element is missing, hidden, disabled, or covered by something else at that point |
+| `click(selector)` | Scrolls the element into view, then sends a real mouse click at its on-screen centre. Fails the check at once if the element is missing, hidden, or disabled. If something else is on top of it at that point, it re-checks for up to 2 seconds, so a cover that clears on its own (something still settling right after a view opens) is waited out, then fails the check if it is still covered. `type()` and `keys()` make the same checks before they click |
 | `type(selector, text)` | Clicks the element to focus it (same checks as `click`), then **replaces its entire current contents** with `text`, the way a person clearing a field before typing over it would: a real Ctrl+A (the browser's own "select all" editing command, not just the key's default handling) followed by the new text. For a native segmented input (`<input type="date">`, `time`, `month`, `week`, `datetime-local`), where `Input.insertText` never reaches the control's sub-fields at all, it instead presses Home and sends `text` as real per-character key events, the same way a person fills one of these in one segment at a time |
 | `keys(selector, text)` | Clicks the element, then sends `text` as real per-character key events (keydown/keyup per character, not one bulk text-insertion event). `type()` already does this automatically for a native segmented input; use this directly on a plain field when a scenario needs to watch something react to individual keystrokes rather than one paste-like insertion |
 | `keysFocused(text)` | Sends `text` as real per-character key events to whatever already has focus, without clicking first. `keys()` clicks the element's centre every time, which moves the caret to wherever that click lands; use this to keep typing where the caret already is, for example to check the caret after each word |
@@ -260,10 +260,12 @@ only captures the page itself; use this one when the window frame matters.
 
 `ui_drive/example/` is a minimal pywebview app: one window with a counter
 button wired to a real `js_api` call, an empty text box, a pre-filled text
-box, a date input, and a light/dark theme toggle. Its manifest and `smoke`
+box, a date input, a light/dark theme toggle, and a button the scenario
+covers for a moment. Its manifest and `smoke`
 scenario exercise every helper above, including one check that goes through
 the real Python bridge, `type()` replacing a pre-filled field's contents
-instead of appending to it, and `type()`'s native-date-input fallback. Run
+instead of appending to it, `type()`'s native-date-input fallback, and
+`click()` waiting out a brief cover. Run
 it with any interpreter that has `pywebview` and `PySide6` installed:
 
 ```

@@ -1,7 +1,8 @@
 """Minimal pywebview (Qt) app used as the worked example for ui_drive.
 
 One window, one page: a button that increments a counter, an empty text box,
-a pre-filled text box, a native date input, and a theme toggle. The counter
+a pre-filled text box, a native date input, a theme toggle, and a button
+the scenario covers for a moment to show click() waiting out a brief cover. The counter
 goes up through a real call into js_api, the same path drive.py's example
 scenario drives over CDP.
 
@@ -27,6 +28,7 @@ PAGE_HTML = """<!DOCTYPE html>
   body { font-family: sans-serif; padding: 24px; }
   body.dark { background: #1e1e1e; color: #eee; }
   body.light { background: #ffffff; color: #111; }
+  #cover { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.3); display: none; }
 </style>
 </head>
 <body class="light">
@@ -45,6 +47,9 @@ PAGE_HTML = """<!DOCTYPE html>
   <br><br>
   <button id="themeBtn">Toggle theme</button>
   <p id="themeLabel">light</p>
+  <button id="coveredBtn">Covered for a moment</button>
+  <span id="coveredLabel">not clicked</span>
+  <div id="cover"></div>
 <script>
   let count = 0;
   document.getElementById("incrementBtn").addEventListener("click", async () => {
@@ -58,6 +63,16 @@ PAGE_HTML = """<!DOCTYPE html>
     body.classList.add(next);
     document.getElementById("themeLabel").textContent = next;
   });
+  document.getElementById("coveredBtn").addEventListener("click", () => {
+    document.getElementById("coveredLabel").textContent = "clicked";
+  });
+  // Puts a see-through layer over the whole page for ms milliseconds, the
+  // way something still settling can briefly cover a button.
+  function coverBriefly(ms) {
+    const cover = document.getElementById("cover");
+    cover.style.display = "block";
+    setTimeout(() => { cover.style.display = "none"; }, ms);
+  }
 </script>
 </body>
 </html>

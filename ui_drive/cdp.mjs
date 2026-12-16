@@ -230,21 +230,37 @@ const PROBE_JS = (selector) => `
 })()
 `;
 
-class Runner {
+// How long _probe() keeps re-checking a target that is covered by another
+// element, and how often. A cover that clears within this time (something
+// still settling right after a view opens, for example) is waited out
+// rather than failing the check.
+const COVER_WAIT_MS = 2000;
+const COVER_POLL_MS = 100;
+
+export class Runner {
   constructor(devtools, outDir, fixture) {
     this.devtools = devtools;
     this.outDir = outDir;
     this.fixture = fixture;
     this.checks = [];
+    this.coverWaitMs = COVER_WAIT_MS;
+    this.coverPollMs = COVER_POLL_MS;
   }
 
+  // Missing, hidden, and disabled targets fail at once, since waiting will
+  // not fix those. A covered target is re-checked until coverWaitMs runs
+  // out, then fails with the same message.
   async _probe(selector) {
-    const probe = await this.devtools.evaluate(PROBE_JS(selector));
-    if (!probe.found) throw new Error(`element not found: ${selector}`);
-    if (probe.hidden) throw new Error(`element is hidden: ${selector}`);
-    if (probe.disabled) throw new Error(`element is disabled: ${selector}`);
-    if (probe.covered) throw new Error(`another element is on top of: ${selector}`);
-    return probe;
+    const deadline = Date.now() + this.coverWaitMs;
+    for (;;) {
+      const probe = await this.devtools.evaluate(PROBE_JS(selector));
+      if (!probe.found) throw new Error(`element not found: ${selector}`);
+      if (probe.hidden) throw new Error(`element is hidden: ${selector}`);
+      if (probe.disabled) throw new Error(`element is disabled: ${selector}`);
+      if (!probe.covered) return probe;
+      if (Date.now() >= deadline) throw new Error(`another element is on top of: ${selector}`);
+      await sleep(this.coverPollMs);
+    }
   }
 
   async _clickAt(x, y) {
@@ -459,7 +475,7 @@ async function main() {
 }
 
 // Only runs the scenario when this file is executed directly (`node
-// cdp.mjs`), not when a test imports it just to reach isValidScreenshotName.
+// cdp.mjs`), not when a test imports it to reach isValidScreenshotName or Runner.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main().catch((err) => fail(err.stack || err.message));
 }
