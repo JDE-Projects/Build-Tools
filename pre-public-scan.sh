@@ -85,10 +85,15 @@ else
 fi
 
 # 4) Local-only / non-distributable files ----------------------------------
-echo "--- local-only / non-distributable files ---"
-echo "  tracked files (eyeball for anything unexpected):"
-git ls-files | sed 's/^/    /'
-LOCAL_FLAGS="$(git ls-files | while IFS= read -r f; do
+# Applies the same path rules to the current files and to every path that was
+# ever committed on any branch or tag (a file committed once and later deleted
+# still ships in history when the repo goes public). -m includes paths that
+# exist only in merge commits; core.quotepath=off keeps non-ASCII names readable.
+echo "--- local-only / non-distributable files (current files and full history) ---"
+
+# Reads paths on stdin, prints the ones that match a local-only rule.
+flag_local_only() {
+while IFS= read -r f; do
   base="$(basename "$f")"
   lbase="$(echo "$base" | tr '[:upper:]' '[:lower:]')"
   lf="$(echo "$f" | tr '[:upper:]' '[:lower:]')"
@@ -151,12 +156,33 @@ LOCAL_FLAGS="$(git ls-files | while IFS= read -r f; do
       fi
       ;;
   esac
-done)"
+done
+}
+
+CURRENT_PATHS="$(git -c core.quotepath=off ls-files | sort -u)"
+HISTORY_PATHS="$(git -c core.quotepath=off log --all -m --name-only --format= | grep -v '^$' | sort -u)"
+HISTORY_ONLY="$(comm -13 <(printf '%s\n' "$CURRENT_PATHS") <(printf '%s\n' "$HISTORY_PATHS") | grep -v '^$')"
+
+echo "  tracked files (eyeball for anything unexpected):"
+printf '%s\n' "$CURRENT_PATHS" | sed 's/^/    /'
+if [ -n "$HISTORY_ONLY" ]; then
+  echo "  paths in history only, no longer tracked (eyeball these too):"
+  printf '%s\n' "$HISTORY_ONLY" | sed 's/^/    /'
+fi
+
+LOCAL_FLAGS="$(printf '%s\n' "$CURRENT_PATHS" | grep -v '^$' | flag_local_only)"
+HISTORY_FLAGS="$(printf '%s\n' "$HISTORY_ONLY" | grep -v '^$' | flag_local_only)"
 if [ -n "$LOCAL_FLAGS" ]; then
   echo "  MUST NOT be public — remove from the repo (and history) before going public:"
   echo "$LOCAL_FLAGS" | sed 's/^/    /'
   FAIL=1
-else
+fi
+if [ -n "$HISTORY_FLAGS" ]; then
+  echo "  MUST NOT be public (deleted now, but still in history). Rewrite history before going public:"
+  echo "$HISTORY_FLAGS" | sed 's/^/    /'
+  FAIL=1
+fi
+if [ -z "$LOCAL_FLAGS" ] && [ -z "$HISTORY_FLAGS" ]; then
   echo "  none"
 fi
 
