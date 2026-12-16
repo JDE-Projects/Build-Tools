@@ -90,6 +90,22 @@ export default async function smoke({ click, type, keys, keysFocused, press, eva
   const dateAfter = await evaluate("document.getElementById('dateBox').value");
   check("type() fills a native date input via real key events", dateAfter === "2027-03-15", `got ${dateAfter}`);
 
+  // click(): a target covered for a moment is waited out, not failed at
+  // once. The cover is checked to be up before the click starts, so the
+  // click has to wait for it to clear.
+  await evaluate("coverBriefly(700)");
+  const coveredAtStart = await evaluate(`(() => {
+    const btn = document.getElementById("coveredBtn");
+    btn.scrollIntoView({ block: "center", inline: "center" });
+    const r = btn.getBoundingClientRect();
+    const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return top ? top.id : null;
+  })()`);
+  check("cover is on top of the button before the click", coveredAtStart === "cover", `got ${coveredAtStart}`);
+  await click("#coveredBtn");
+  const coveredLabel = await evaluate("document.getElementById('coveredLabel').textContent");
+  check("click() waits out a brief cover, then clicks", coveredLabel === "clicked", `got ${coveredLabel}`);
+
   // theme toggle, then a screenshot of each theme.
   await screenshot("theme-light");
   await click("#themeBtn");

@@ -1535,3 +1535,86 @@ def test_cdp_refuses_invalid_out_dir_before_connecting(tmp_path, case, out_dir_n
     assert result.returncode != 0
     assert error_text in result.stderr
     assert not (run_dir / "results.json").exists()
+
+
+# --------------------------------------------------------------------------
+# cdp.mjs Runner target checks, driven against a stand-in page that answers
+# each check from a script (no browser needed)
+# --------------------------------------------------------------------------
+
+_PROBE_SCRIPT = """
+const {{ Runner }} = await import({cdp_url});
+const answers = {answers};
+const sent = [];
+let probes = 0;
+const devtools = {{
+  evaluate: async () => {{
+    const answer = answers[Math.min(probes, answers.length - 1)];
+    probes += 1;
+    return answer;
+  }},
+  send: async (method, params) => {{ sent.push([method, params.type]); return {{}}; }},
+}};
+const runner = new Runner(devtools, ".", null);
+runner.coverWaitMs = {wait_ms};
+runner.coverPollMs = 10;
+let error = null;
+try {{ await runner.{action}; }} catch (err) {{ error = err.message; }}
+const pressed = sent.filter(([m, t]) => m === "Input.dispatchMouseEvent" && t === "mousePressed").length;
+console.log(JSON.stringify({{ error, probes, pressed }}));
+"""
+
+_CLEAR = {"found": True, "x": 10, "y": 10, "leftX": 4, "hidden": False,
+          "disabled": False, "covered": False, "inputType": None}
+_COVERED = {**_CLEAR, "covered": True}
+
+
+def _run_probe(answers, action='click("#btn")', wait_ms=2000):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not on PATH")
+    script = _PROBE_SCRIPT.format(
+        cdp_url=json.dumps((REPO_ROOT / "ui_drive" / "cdp.mjs").as_uri()),
+        answers=json.dumps(answers),
+        wait_ms=wait_ms,
+        action=action,
+    )
+    result = subprocess.run(
+        [node, "--input-type=module", "-e", script],
+        capture_output=True, text=True, timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout.strip().splitlines()[-1])
+
+
+def test_click_waits_out_a_brief_cover():
+    out = _run_probe([_COVERED, _COVERED, _COVERED, _CLEAR])
+    assert out == {"error": None, "probes": 4, "pressed": 1}
+
+
+@pytest.mark.parametrize("action", ['type("#box", "x")', 'keys("#box", "x")'])
+def test_type_and_keys_wait_out_a_brief_cover(action):
+    out = _run_probe([_COVERED, _CLEAR], action=action)
+    assert out["error"] is None
+    assert out["probes"] == 2
+    assert out["pressed"] == 1
+
+
+def test_click_fails_when_cover_does_not_clear():
+    out = _run_probe([_COVERED], wait_ms=200)
+    assert out["error"] == "another element is on top of: #btn"
+    assert out["probes"] > 1
+    assert out["pressed"] == 0
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        ({"found": False}, "element not found: #btn"),
+        ({**_CLEAR, "hidden": True}, "element is hidden: #btn"),
+        ({**_CLEAR, "disabled": True}, "element is disabled: #btn"),
+    ],
+)
+def test_click_fails_at_once_for_missing_hidden_or_disabled(answer, message):
+    out = _run_probe([answer, _CLEAR])
+    assert out == {"error": message, "probes": 1, "pressed": 0}
