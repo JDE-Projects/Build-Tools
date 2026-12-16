@@ -401,6 +401,12 @@ async function main() {
       deviceScaleFactor: config.scale ?? 1,
       mobile: false,
     });
+    // A headless window never has focus, so pages that check it (xterm.js
+    // for its cursor, for one) draw a focused field as unfocused. This makes
+    // the page behave as if its window had focus.
+    await devtools.send("Emulation.setFocusEmulationEnabled", {
+      enabled: true,
+    });
 
     if (config.signIn) await signIn(devtools, config, timeoutMs);
 
